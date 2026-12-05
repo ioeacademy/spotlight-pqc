@@ -23,8 +23,8 @@
       why: 'Frames from R3 cross R2 before they reach the capture point on r2-g1, and R2 lowers the TTL by one when it routes them. Frames from R1 are captured before R2 touches them, so they still show 64.' },
     { key: 'udp', label: /Port: 500,/,
       title: 'UDP port 500: where IKE starts',
-      what: 'IKEv2 always starts on UDP port 500, in clear text.',
-      why: 'After IKE_SA_INIT the peers move to port 4500: strongSwan\'s userspace IPsec in this lab uses UDP-encapsulated ESP, so they behave as if a NAT were in the path.' },
+      what: 'IKEv2 normally starts on UDP port 500, in clear text, as it does here (RFC 7296 also lets an initiator start directly on port 4500).',
+      why: 'After IKE_SA_INIT the peers move to port 4500: strongSwan switches when MOBIKE is enabled, as here, and the userspace IPsec in this lab also runs ESP over UDP 4500, so the peers behave as if a NAT were in the path.' },
     { key: 'udpencap.non_esp_marker',
       title: 'Non-ESP marker',
       what: 'Four zero bytes in front of the IKE header (RFC 3948).',
@@ -35,7 +35,7 @@
       title: (n) => `Exchange type: ${n[0].split(': ').pop()}`,
       what: 'Which IKEv2 exchange this message belongs to: 34 IKE_SA_INIT, 35 IKE_AUTH, 36 CREATE_CHILD_SA, 37 INFORMATIONAL, <b>43 IKE_INTERMEDIATE</b> (RFC 9242) and <b>44 IKE_FOLLOWUP_KE</b> (RFC 9370).',
       why: (n) => /Unknown/.test(n[0])
-        ? 'Wireshark 4.2 is older than these exchange types, so it prints <i>Unknown</i>. This is the post-quantum round, even though the tool cannot name it. Try the filter <code>isakmp.exchangetype == ' + (/43/.test(n[0]) ? '43' : '44') + '</code>.'
+        ? 'Wireshark 4.2 has no name for this exchange type yet (Wireshark 4.4 added IKE_INTERMEDIATE and IKE_FOLLOWUP_KE), so it prints <i>Unknown</i>. This is the post-quantum round, even though the tool cannot name it. Try the filter <code>isakmp.exchangetype == ' + (/43/.test(n[0]) ? '43' : '44') + '</code>.'
         : 'It tells you where you are in the negotiation. A request and its response share this type and the Message ID.' },
     { key: 'isakmp.rspi', label: /0000000000000000/,
       title: 'Responder SPI: all zeros',
@@ -51,7 +51,7 @@
         : 'The only key exchange in this capture. A large enough quantum computer running Shor\'s algorithm could recover the shared secret from a recording of these messages: <b>record now, decrypt later</b>.' },
     { key: ['isakmp.tf.type', 'isakmp.tf.id'], test: (n) => /Reserved to IANA \(6\)|Transform ID: 36$/.test(n[0]),
       title: 'Additional Key Exchange 1 = ML-KEM-768',
-      what: 'Transform type 6 is <i>Additional Key Exchange 1</i> (RFC 9370), and ID 36 is ML-KEM-768. Wireshark 4.2 shows them as "Reserved to IANA" and a bare number.',
+      what: 'Transform type 6 is <i>Additional Key Exchange 1</i> (RFC 9370), and ID 36 is ML-KEM-768. Wireshark 4.2 shows them as "Reserved to IANA" and a bare number; Wireshark 4.4 names the transform type (ADDKE1) and 4.6 names ML-KEM-768.',
       why: (n, c) => rekey(c)
         ? 'Listed again in the rekey, so the new SA gets a fresh ML-KEM exchange too, in IKE_FOLLOWUP_KE.'
         : 'This one transform makes the VPN hybrid: it asks the peer for a second, post-quantum key exchange after IKE_SA_INIT.' },
@@ -61,29 +61,33 @@
       title: 'X25519 public value',
       what: 'A Key Exchange payload with the sender\'s X25519 public value: <b>32 bytes</b>.',
       why: (n, c) => rekey(c)
-        ? 'A fresh X25519 share in the rekey: perfect forward secrecy, the new keys do not depend on the old ones.'
+        ? 'A fresh X25519 share in the rekey: perfect forward secrecy. The new keys mix this brand-new shared secret with SK_d of the current IKE SA, so someone who later steals the old keys still cannot compute the new ones without also breaking this exchange.'
         : hyb(c) ? 'Only 32 bytes. Compare it with the 1,184-byte ML-KEM key that follows in IKE_INTERMEDIATE.' : 'Only 32 bytes, in clear text. Together with the peer\'s value it gives both routers the same shared secret.' },
     { key: 'isakmp.key_exchange.dh_group', label: /\(36\)/,
       title: (n, c) => fromR3(c) ? 'ML-KEM-768 ciphertext' : 'ML-KEM-768 encapsulation key',
       what: (n, c) => fromR3(c)
         ? 'R3\'s ML-KEM-768 ciphertext: <b>1,088 bytes</b>. Only R1, which holds the matching private key, can recover the shared secret from it.'
         : 'R1\'s ML-KEM-768 encapsulation key: <b>1,184 bytes</b>, reassembled from two IKE fragments. Wireshark 4.2 shows the method as "Unknown (36)".',
-      why: 'This is the post-quantum half of the key exchange. It travels encrypted under the X25519 keys, and its secret is mixed into the new keys, so a recording stays safe even if X25519 is broken.' },
+      why: (n, c) => rekey(c)
+        ? 'The post-quantum half of the rekey. It travels inside the current IKE SA, whose keys already combine X25519 and ML-KEM-768, and its new shared secret is mixed into the keys of the new SA.'
+        : 'This is the post-quantum half of the key exchange. The key and the ciphertext are public values: what protects a recording is that the ML-KEM shared secret is mixed into the new keys, so it stays safe even if X25519 is broken.' },
 
     /* ── notifies ── */
     { key: 'isakmp.notify.msgtype', label: /16438/,
       title: 'INTERMEDIATE_EXCHANGE_SUPPORTED',
-      what: 'Notify 16438 (RFC 9242): the sender can run IKE_INTERMEDIATE exchanges. Wireshark 4.2 calls it "Reserved to IANA".',
-      why: 'IKE_SA_INIT cannot carry the large ML-KEM key. IKE_INTERMEDIATE gives it a place between IKE_SA_INIT and IKE_AUTH, already encrypted.' },
+      what: 'Notify 16438 (RFC 9242): the sender can run IKE_INTERMEDIATE exchanges. Wireshark 4.2 has no name for it and shows "RESERVED TO IANA - STATUS TYPES (16438)"; Wireshark 4.4 names it INTERMEDIATE_EXCHANGE_SUPPORTED.',
+      why: 'IKEv2 cannot fragment IKE_SA_INIT, so a 1,184-byte ML-KEM key there would depend on IP fragmentation, which the ML-KEM draft advises against when the path MTU is unknown. IKE_INTERMEDIATE gives it a place between IKE_SA_INIT and IKE_AUTH, already encrypted and fragmentable.' },
     { key: 'isakmp.notify.msgtype', label: /16441/,
       title: 'ADDITIONAL_KEY_EXCHANGE',
-      what: 'Notify 16441 (RFC 9370), with a token chosen by R3.',
-      why: 'It links the IKE_FOLLOWUP_KE exchange that follows to this CREATE_CHILD_SA, so the ML-KEM round is counted in the right rekey.' },
+      what: 'Notify 16441 (RFC 9370), with a token chosen by R3. Wireshark 4.2 shows it as "RESERVED TO IANA - STATUS TYPES (16441)".',
+      why: (n, c) => c.m.kind === 'IKE_FOLLOWUP_KE'
+        ? 'R1 sends R3\'s token back unchanged, as RFC 9370 requires, so R3 can match this ML-KEM round to the CREATE_CHILD_SA it answered.'
+        : 'It links the IKE_FOLLOWUP_KE exchange that follows to this CREATE_CHILD_SA, so the ML-KEM round is counted in the right rekey.' },
     { key: 'isakmp.notify.msgtype', label: /16430/,
       title: 'IKEv2 fragmentation supported',
       what: 'IKEV2_FRAGMENTATION_SUPPORTED (RFC 7383): the sender can split large IKE messages itself.',
       why: (n, c) => hyb(c)
-        ? 'Needed here: the ML-KEM key does not fit in one datagram. IKE fragments are complete UDP datagrams, so they pass firewalls that drop IP fragments.'
+        ? 'Needed here: the IKE message carrying the ML-KEM key is 1,249 bytes, one byte over the 1,248 bytes that strongSwan\'s fragment_size of 1,280 (a whole IP packet) leaves for IKE on UDP 4500, so IKEv2 splits it itself. IKE fragments are complete UDP datagrams, so they pass firewalls that drop IP fragments.'
         : 'Offered, but never used in the classical capture: every message fits in one datagram.' },
     { key: 'isakmp.notify.msgtype', label: /16393/,
       title: 'REKEY_SA',
@@ -117,14 +121,14 @@
       why: 'Sent encrypted, so an observer cannot tell who is connecting. The peer checks it against the identity it expects.' },
     { key: 'isakmp.auth.method',
       title: 'Authentication: pre-shared key',
-      what: 'The AUTH payload proves the sender knows the pre-shared key and saw every earlier message of the exchange.',
+      what: 'The AUTH payload proves the sender knows the pre-shared key. It is computed over the sender\'s own IKE_SA_INIT message, the peer\'s nonce and the sender\'s identity (plus, with RFC 9242, every IKE_INTERMEDIATE message), so the two AUTH payloads together detect any tampering with the earlier messages.',
       why: (n, c) => hyb(c)
         ? 'It also covers the IKE_INTERMEDIATE messages (RFC 9242), so an attacker cannot strip the ML-KEM round without being detected.'
         : 'It binds IKE_AUTH to IKE_SA_INIT, so an attacker in the middle cannot change the proposal unnoticed.' },
     { key: 'isakmp.typepayload', label: /Traffic Selector - (Initiator|Responder)/,
       title: 'Traffic selector',
       what: 'Which traffic the tunnel protects: 10.1.0.0/24 on R1\'s side, 10.3.0.0/24 on R3\'s side.',
-      why: 'Both peers must agree on these ranges. If they do not, the CHILD SA fails with TS_UNACCEPTABLE.' },
+      why: 'The responder may narrow these ranges to the part its policy allows. Only if it can accept none of them does the CHILD SA fail with TS_UNACCEPTABLE.' },
     { key: 'isakmp.spi', test: (n, c) => c.anc.some((l) => /REKEY_SA/.test(l)),
       title: 'SPI of the SA being replaced',
       what: (n) => `<code>0x${n[0].split(': ').pop()}</code>: the inbound SPI of the old CHILD SA.`,
@@ -134,7 +138,7 @@
       what: (n) => /\b[0-9a-f]{16}$/.test(n[0])
         ? `<code>${n[0].split(': ').pop()}</code>: the sender's half of the identifier of the new IKE SA.`
         : `<code>0x${n[0].split(': ').pop()}</code>: the SPI on which the sender wants to <b>receive</b> ESP.`,
-      why: (n) => /\b[0-9a-f]{16}$/.test(n[0]) ? 'Once the rekey completes, IKE messages carry the new SPIs and the old IKE SA is deleted.' : 'Look for it in the ESP packets travelling toward the sender. A new SPI in a rekey means a new SA with new keys.' },
+      why: (n) => /\b[0-9a-f]{16}$/.test(n[0]) ? 'Once the rekey completes, a last INFORMATIONAL, still sent over the old SPIs, deletes the old IKE SA. Every IKE message after that uses the new SPIs (none appears in this capture).' : 'Look for it in the ESP packets travelling toward the sender. A new SPI in a rekey means a new SA with new keys.' },
 
     /* ── ESP ── */
     { key: 'esp.spi',

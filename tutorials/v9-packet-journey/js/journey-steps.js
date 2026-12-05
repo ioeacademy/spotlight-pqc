@@ -19,7 +19,7 @@
 <tr><td>r2-g2</td><td>203.0.113.1/30</td></tr>
 <tr><td>R3</td><td>IPsec peer, responder</td><td>r3-g1</td><td>203.0.113.2/30</td></tr>
 </table>
-<p>The tunnel protects traffic between the two sites, <code>10.1.0.0/24</code> behind R1 and <code>10.3.0.0/24</code> behind R3.</p>`;
+<p>The tunnel protects traffic between the two sites, <code>10.1.0.0/24</code> behind R1 and <code>10.3.0.0/24</code> behind R3. The test pings run between R1's and R3's own inside addresses, <code>10.1.0.1</code> and <code>10.3.0.1</code>.</p>`;
 
   const INTRO = {
     title: 'Two real IKEv2 captures, one packet at a time',
@@ -58,12 +58,12 @@
     goal: 'Watch the two peers agree on algorithms and run a key exchange, in clear text.',
     html: (sc, ctx) => sc === 'classic' ? `
       <p>R1 offers <b>AES-GCM-256</b> encryption, <b>HMAC-SHA2-384</b> as PRF and an <b>X25519</b> key exchange, with its 32-byte X25519 public value and a nonce. R3 accepts and returns its own. Both routers now compute the same shared secret and derive the IKE keys: every later IKE message is encrypted.</p>
-      ${callout('warn', '<b>Record now, decrypt later.</b> These two clear-text messages are all an attacker needs to keep. A future quantum computer that breaks X25519 recovers the IKE keys, and with them everything those keys protect.')}
+      ${callout('warn', '<b>Record now, decrypt later.</b> These two clear-text messages hold everything needed to rebuild the keys. An attacker who records them, along with the encrypted traffic that follows, can decrypt it all once a quantum computer breaks X25519.')}
       <p>On the wire: <b>${fmt(ctx.bytes('IKE_SA_INIT'))} bytes</b> for the two messages, on UDP 500. Try ${filter('isakmp')}.</p>` : `
-      <p>The same exchange as in the classical VPN, with one extra transform in R1's proposal: <b>Additional Key Exchange 1 = ML-KEM-768</b> (transform type 6, ID 36, RFC 9370), and the notify <code>INTERMEDIATE_EXCHANGE_SUPPORTED</code>. R3 accepts both.</p>
-      <p>The ML-KEM key itself is <b>not</b> sent yet: IKE_SA_INIT is clear text and IKEv2 cannot fragment it. Both routers first derive IKE keys from X25519; those keys protect the next exchange, which carries ML-KEM.</p>
+      <p>The same exchange as in the classical VPN, with one extra transform in R1's proposal: <b>Additional Key Exchange 1 = ML-KEM-768</b> (transform type 6 from RFC 9370; ID 36 = ML-KEM-768 from draft-ietf-ipsecme-ikev2-mlkem), and the notify <code>INTERMEDIATE_EXCHANGE_SUPPORTED</code>. R3 accepts both.</p>
+      <p>The ML-KEM key itself is <b>not</b> sent yet: IKEv2 cannot fragment IKE_SA_INIT, so a 1,184-byte key there would depend on IP fragmentation. Both routers first derive IKE keys from X25519; those keys protect the next exchange, which carries ML-KEM.</p>
       <p>On the wire: <b>${fmt(ctx.bytes('IKE_SA_INIT'))} bytes</b>, ${fmt(ctx.bytes('IKE_SA_INIT') - ctx.otherBytes('IKE_SA_INIT'))} more than the classical ${fmt(ctx.otherBytes('IKE_SA_INIT'))}. Try ${filter('isakmp')}.</p>`,
-    after: () => callout('info', 'After this exchange the peers move from UDP 500 to <b>UDP 4500</b>: strongSwan\'s userspace IPsec in this lab requires UDP-encapsulated ESP, so they behave as if a NAT were in the path.'),
+    after: () => callout('info', 'After this exchange the peers move from UDP 500 to <b>UDP 4500</b>. strongSwan switches ports after IKE_SA_INIT when MOBIKE is enabled (as here) or a NAT is detected, and the userspace IPsec in this lab uses UDP-encapsulated ESP by default: each peer deliberately sends a <code>NAT_DETECTION_SOURCE_IP</code> hash that does not match, so ESP runs on 4500 too, as if a NAT were in the path.'),
   };
   P['IKE_INTERMEDIATE · ML-KEM'] = {
     title: 'IKE_INTERMEDIATE: the ML-KEM round',
@@ -73,7 +73,7 @@
       <p>R1 sends its <b>ML-KEM-768 encapsulation key</b> (1,184 bytes) in a new exchange, <b>IKE_INTERMEDIATE</b> (RFC 9242), already encrypted with the X25519 keys. The IKE message is 1,249 bytes: one byte over the 1,248 bytes that strongSwan's <code>fragment_size</code> of 1,280 leaves for IKE on UDP 4500. IKEv2 splits it into <b>two fragments</b> (RFC 7383).</p>
       <p>R3 encapsulates a fresh secret to that key and returns the <b>1,088-byte ciphertext</b> in one datagram. Both routers mix the ML-KEM secret into new IKE keys: from now on, breaking X25519 alone is not enough.</p>
       ${callout('tip', 'IKE fragments are complete UDP datagrams, not IP fragments, so firewalls pass them normally.')}
-      ${callout('info', `Wireshark 4.2 shows exchange type 43 as <i>Unknown</i> and ML-KEM-768 as <i>Unknown (36)</i>. Try ${filter('isakmp.exchangetype == 43')} or ${filter('frame.len > 1000')}.`)}
+      ${callout('info', `Wireshark 4.2 shows exchange type 43 as <i>Unknown</i>. ML-KEM-768 appears as a bare <i>Transform ID: 36</i> in IKE_SA_INIT, and as <i>Unknown (36)</i> in the Key Exchange payload once you turn on <b>Decryption keys</b>. Try ${filter('isakmp.exchangetype == 43')} or ${filter('frame.len > 1000')}.`)}
       <p>This round adds <b>${fmt(ctx.bytes('IKE_INTERMEDIATE · ML-KEM'))} bytes</b> and one round trip.</p>`,
   };
   P['IKE_AUTH'] = {
@@ -93,7 +93,7 @@
     part: 'esp',
     goal: 'See what an observer on the link can, and cannot, read once the tunnel is up.',
     html: (sc, ctx) => `
-      <p>Three pings from <code>10.1.0.1</code> to <code>10.3.0.1</code> and their replies, each encrypted with AES-GCM-256 in <b>ESP</b>. On the link an observer reads only the outer IP and UDP headers, the <b>SPI</b> and the <b>sequence number</b>. Each direction has its own SPI: <code>${ctx.M.spis.first[0]}</code> toward R3, <code>${ctx.M.spis.first[1]}</code> toward R1.</p>
+      <p>Three pings from <code>10.1.0.1</code> to <code>10.3.0.1</code> and their replies, each encrypted with AES-GCM-256 in <b>ESP</b>. On the link an observer reads only the outer IP and UDP headers, the <b>SPI</b>, the <b>sequence number</b>, the random IV and the integrity tag (plus each packet's size and timing): the ping itself is encrypted. Each direction has its own SPI: <code>${ctx.M.spis.first[0]}</code> toward R3, <code>${ctx.M.spis.first[1]}</code> toward R1.</p>
       ${sc === 'classic'
         ? callout('warn', 'The ESP keys came from X25519 only. Recorded today, this traffic could be decrypted once X25519 is broken.')
         : callout('tip', 'The ESP keys came from X25519 + ML-KEM-768. A recording of this traffic does not help an attacker who can break only one of them.')}

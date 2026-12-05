@@ -191,7 +191,7 @@
       return `${ev.to} sends ${name}`;
     }
     if (!ev.last) return 'R2 routes it on (TTL − 1)';
-    if (m.kind === 'ESP') return ev.to === 'R3' ? 'R3 decrypts ESP, delivers the ping' : 'R1 decrypts ESP, delivers the reply';
+    if (m.kind === 'ESP') return ev.to === 'R3' ? 'R3 decrypts ESP: the ping is for R3 itself' : 'R1 decrypts ESP: the reply to its ping';
     return `${ev.to} receives ${name}`;
   }
   // the SA between R1 and R3, drawn as the labs draw a tunnel: an arc with a status badge
@@ -1367,13 +1367,39 @@
   /* ═══════════════════════ Resizers ═══════════════════════ */
   function dragger(handle, onMove) {
     handle.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); handle.classList.add('drag'); handle.setPointerCapture(e.pointerId);
+      e.preventDefault(); handle.classList.add('drag'); try { handle.setPointerCapture(e.pointerId); } catch (err) { }
       const mv = (ev) => { onMove(ev); placeGuide(); }; const up = () => { handle.classList.remove('drag'); handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); renderInk(); placeGuide(); };
       handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up);
     });
   }
   dragger($('#divider'), (e) => { const w = Math.max(300, Math.min(window.innerWidth * 0.7, e.clientX)); $('#tutorial').style.width = w + 'px'; });
-  dragger($('#hresizer'), (e) => { const top = $('#topo-wrap').getBoundingClientRect().top; $('#topo-wrap').style.height = Math.max(180, Math.min(window.innerHeight * 0.7, e.clientY - top)) + 'px'; });
+  /* the topology can be dragged all the way up: below TOPO_MIN it collapses to nothing and the capture gets the
+     whole pane; drag back down, double-click the bar, or use ↑/↓ / Enter on it to bring the topology back */
+  const TOPO_MIN = 140;
+  let topoOpenH = 0;
+  const hr = $('#hresizer');
+  hr.tabIndex = 0;
+  hr.innerHTML = '<span class="hr-label">Topology hidden · drag down or double-click to show it</span>';
+  function setTopoHeight(h) {
+    const tw = $('#topo-wrap'), shut = h < TOPO_MIN;
+    tw.style.height = (shut ? 0 : Math.min(window.innerHeight * 0.75, h)) + 'px';
+    tw.classList.toggle('shut', shut); hr.classList.toggle('shut', shut);
+    hr.title = shut ? 'Drag down or double-click to show the topology' : 'Drag to resize · drag to the top or double-click to hide the topology';
+    hr.setAttribute('aria-valuenow', shut ? 0 : Math.round(h));
+    if (!shut) topoOpenH = h;
+    renderInk(); placeGuide();
+  }
+  const topoShut = () => $('#topo-wrap').classList.contains('shut');
+  const toggleTopo = () => setTopoHeight(topoShut() ? topoOpenH || 352 : 0);
+  dragger(hr, (e) => setTopoHeight(e.clientY - $('#topo-wrap').getBoundingClientRect().top));
+  hr.addEventListener('dblclick', toggleTopo);
+  hr.addEventListener('keydown', (e) => {
+    const h = $('#topo-wrap').getBoundingClientRect().height;
+    if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setTopoHeight(h - 40); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setTopoHeight(topoShut() ? TOPO_MIN : h + 40); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleTopo(); }
+  });
+  hr.title = 'Drag to resize · drag to the top or double-click to hide the topology';
   $('#divider').addEventListener('keydown', (e) => { const t = $('#tutorial'); const w = t.getBoundingClientRect().width; if (e.key === 'ArrowLeft') t.style.width = Math.max(300, w - 30) + 'px'; if (e.key === 'ArrowRight') t.style.width = Math.min(window.innerWidth * 0.7, w + 30) + 'px'; });
 
   /* ═══════════════════════ Bottom bar: transport, drawing, where you are ═══════════════════════ */

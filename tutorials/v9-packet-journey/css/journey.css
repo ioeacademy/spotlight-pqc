@@ -17,7 +17,15 @@
 }
 
 /* ── header badge, toolbar ── */
-.topo-wrap { height: 352px; }
+.topo-wrap { height: 352px; min-height: 0; overflow: hidden; }
+/* topology dragged all the way up: the bar stays, labelled, so it can be pulled back down */
+.topo-wrap.shut { border: 0; }
+.hresizer { display: flex; align-items: center; justify-content: center; }
+.hresizer .hr-label { display: none; font-size: 12px; line-height: 16px; color: var(--muted); pointer-events: none; white-space: nowrap; }
+.hresizer.shut { height: 24px; }
+.hresizer.shut .hr-label { display: inline; }
+.hresizer.shut:hover .hr-label, .hresizer.shut.drag .hr-label { color: var(--on-action); }
+.hresizer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .topo-toolbar .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
 .seg button { font: inherit; font-size: 12px; line-height: 16px; font-weight: 600; padding: 3px 10px; border: 0; background: transparent; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -264,6 +272,7 @@ svg.seq { display: block; width: 100%; height: auto; margin: 6px 0 12px; }
 
 @media (max-width: 900px) {
   .topo-wrap { height: 300px !important; }
+  .topo-wrap.shut { height: 0 !important; }
   .tabs { flex-wrap: wrap; }
   .tab .role { display: none; }
   .term-tools { padding-top: 4px; }
