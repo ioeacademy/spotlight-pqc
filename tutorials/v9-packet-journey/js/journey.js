@@ -517,19 +517,32 @@
     $('#wsCount').textContent = captured ? `Packets: ${captured} · Displayed: ${shown} (${((shown / captured) * 100).toFixed(1)}%)` : 'No Packets';
     if (S.filterErr) $('#wsField').textContent = S.filterErr;
   }
+  // one status line of fixed height above the capture: always present, so nothing below it moves.
+  // It describes the selected frame, and turns into a notice when the decode is not what is on the wire right now.
   function renderBanner(fi) {
     const b = $('#banner');
-    b.className = 'banner';
-    if (fi === null) return;
-    const m = frames()[fi];
-    if (CAPIDX[fi] > S.e) {
-      b.textContent = `Frame #${m.n} has not reached the capture point yet. The decode below is the copy r2-g1 will record when it gets there` +
-        (m.dir === 'R3>R1' ? ', after R2 has lowered the TTL by one and rewritten the MAC addresses.' : '.');
-      b.classList.add('show');
-    } else if (S.e >= 0 && EV[S.e].fi === fi && EV[S.e].from === 'R2' && EV[S.e].to === 'R3') {
-      b.textContent = 'This packet is now on link R2–R3, which was not captured. There its TTL is one lower and the MAC addresses differ; the decode below is the copy recorded on r2-g1.';
-      b.classList.add('show');
+    let note = false, line, full;
+    if (fi === null) {
+      line = full = S.e < 0 ? 'No packets yet · press Step or Play' : 'No packet selected';
+    } else {
+      const m = frames()[fi], d = DATA[S.sc].nokeys[fi];
+      if (CAPIDX[fi] > S.e) {
+        note = true;
+        line = `Frame #${m.n} has not reached r2-g1 yet: below is the copy the capture will record`;
+        full = `Frame #${m.n} has not reached the capture point yet. The decode below is the copy r2-g1 will record when it gets there` +
+          (m.dir === 'R3>R1' ? ', after R2 has lowered the TTL by one and rewritten the MAC addresses.' : '.');
+      } else if (S.e >= 0 && EV[S.e].fi === fi && EV[S.e].from === 'R2' && EV[S.e].to === 'R3') {
+        note = true;
+        line = 'Now on link R2–R3, not captured: below is the copy recorded on r2-g1 (TTL and MACs differ there)';
+        full = 'This packet is now on link R2–R3, which was not captured. There its TTL is one lower and the MAC addresses differ; the decode below is the copy recorded on r2-g1.';
+      } else {
+        line = full = `Frame #${m.n} · ${short(m)} · recorded on r2-g1 at ${d.row[1]} s${S.follow ? '' : ' · selected by you'}`;
+      }
     }
+    b.className = 'banner' + (note ? ' note' : '');
+    b.title = full;
+    b.innerHTML = `<span class="bi" aria-hidden="true">${note ? 'i' : ''}</span><span class="bt"></span>`;
+    b.querySelector('.bt').textContent = line;
   }
   const nodeKey = (n) => n[4] || n[0].replace(/[:(\[].*$/, '');
   function renderDetails(fi) {

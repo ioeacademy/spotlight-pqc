@@ -92,8 +92,13 @@ body.hybrid .meter i { background: var(--pqc); }
 .term-tool.tgl[data-g][aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
 .term.pane { font-family: var(--font-sans); font-size: 14px; line-height: 1.5; cursor: default; padding: 10px 12px 14px; }
 #t-cap.active { display: flex; flex-direction: column; gap: 8px; }
-.banner { display: none; padding: 7px 12px; border-radius: var(--radius-control); font-size: 13px; line-height: 19px; border: 1px solid var(--pqc); color: var(--ink); flex: none; }
-.banner.show { display: block; }
+/* status line above the capture: fixed height and always present, so it never pushes the window down */
+.banner { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: var(--radius-control); font-size: 13px; line-height: 18px;
+  border: 1px solid var(--line-subtle); color: var(--muted); flex: none; white-space: nowrap; overflow: hidden; }
+.banner .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.banner .bi { flex: none; width: 16px; height: 16px; border-radius: 50%; display: none; place-items: center; font-size: 10px; font-weight: 700; border: 1.5px solid var(--accent-text); color: var(--accent-text); }
+.banner.note { border-color: var(--pqc); color: var(--ink); }
+.banner.note .bi { display: grid; }
 .fchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); flex: none; }
 .fchip { font: inherit; font-family: var(--font-mono); font-size: 12px; line-height: 16px; border: 1px solid var(--line-subtle); background: var(--surface); color: var(--ink);
   border-radius: 4px; padding: 1px 7px; cursor: pointer; }
