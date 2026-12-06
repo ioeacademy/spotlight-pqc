@@ -329,7 +329,7 @@
     update(true);
     return true;
   }
-  function jump(k) { S.e = Math.max(-1, Math.min(EV.length - 1, k)); update(true); }
+  function jump(k) { S.e = Math.max(-1, Math.min(EV.length - 1, k)); S.how = 'jump'; update(true); }
   function back() { if (S.animating) return; jump(prevVisible(S.e)); }
   async function play(until = null) {
     if (S.playing) { stop(); return; }
@@ -356,7 +356,13 @@
     jump(r.first - 1);
     play(r.last);
   }
+  // the Console tab follows the replay: every move is announced with the events it crossed
+  const LISTEN = [];
+  let lastE = -1;
+  function announce(msg) { for (const fn of LISTEN) { try { fn(msg); } catch (err) { console.error(err); } } }
   function update(inspector = true) {
+    if (S.e !== lastE) { const from = lastE; lastE = S.e; announce({ type: 'move', from, to: S.e, how: S.how || 'step' }); }
+    S.how = null;
     restingStage();
     markEventList();
     if (inspector) renderInspector();
@@ -986,6 +992,7 @@
     document.querySelectorAll('[data-sc][role="radio"]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sc === sc)));
     $('#nav-badge').textContent = SCN[sc].badge;
     document.title = `IKEv2 Packet Journey on IOS XE · ${SCN[sc].badge}`;
+    if (window.JOURNEY_CONSOLE) window.JOURNEY_CONSOLE.scenario(sc);
     if (same) return;
     const u = new URL(location.href); u.searchParams.set('track', sc); history.replaceState(null, '', u);
     buildEvents();
@@ -996,7 +1003,8 @@
       const pi = meta().phases.findIndex((p) => p.name === curPhase);
       if (pi >= 0) target = phaseRange(pi).first;
     }
-    S.e = target;
+    S.e = target; lastE = target;
+    announce({ type: 'scenario', sc, e: target });
     renderSteps();
     update(true);
   }
@@ -1104,18 +1112,20 @@
   /* ═══════════════════════ Console tabs ═══════════════════════ */
   function showTab(t) {
     S.tab = t;
-    for (const k of ['cap', 'ev']) {
+    for (const k of ['cap', 'ev', 'con']) {
       $('#tab-' + k).setAttribute('aria-selected', String(k === t));
       $('#t-' + k).classList.toggle('active', k === t);
       $('#tools-' + k).hidden = k !== t;
     }
     if (t === 'cap') $('#tab-cap').classList.remove('has-unread');
     if (t === 'ev') markEventList(true);
+    if (t === 'con' && window.JOURNEY_CONSOLE) window.JOURNEY_CONSOLE.show();
     renderInk();
     renderGuidePanel();
   }
   $('#tab-cap').addEventListener('click', () => showTab('cap'));
   $('#tab-ev').addEventListener('click', () => showTab('ev'));
+  $('#tab-con').addEventListener('click', () => showTab('con'));
   $('#keys').addEventListener('click', () => { S.keys = !S.keys; $('#keys').setAttribute('aria-pressed', String(S.keys)); S.node = null; S.src = 0; renderInspector(); });
   $('#follow').addEventListener('click', () => { setFollow(!S.follow); renderInspector(); syncFrameRows(); });
   $('#tools-ev').addEventListener('click', (e) => {
@@ -1457,6 +1467,21 @@
     $('#steps').scrollTop = 0;
   });
   document.querySelectorAll('.seg [data-sc]').forEach((b) => b.addEventListener('click', () => setScenario(b.dataset.sc)));
+
+  /* ═══════════════════════ Replay API, for the Console tab ═══════════════════════ */
+  window.JOURNEY_REPLAY = {
+    sc: () => S.sc, e: () => S.e, playing: () => S.playing, speed: () => S.speed,
+    frames, events: () => EV, first: (i) => FIRSTIDX[i], last: (i) => LASTIDX[i],
+    data: (i, keys) => { const d = DATA[S.sc]; return (keys && d.keys[i]) || d.nokeys[i]; },
+    phaseRange,
+    on(fn) { LISTEN.push(fn); },
+    stop,
+    jump(k) { stop(); jump(k); },
+    // play from the current position up to event k (animated); resolves when it stops
+    async playTo(k) { stop(); if (k <= S.e) return S.e; await play(k); return S.e; },
+    // open a frame in the Capture tab without moving the replay
+    showFrame(fi) { setFollow(false); S.sel = fi; S.node = null; S.src = 0; showTab('cap'); renderInspector(); syncFrameRows(); },
+  };
 
   /* ═══════════════════════ Boot ═══════════════════════ */
   drawStatic();

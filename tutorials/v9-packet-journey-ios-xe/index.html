@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="../v3-three-router/css/style.css?v=20261205y">
-  <link rel="stylesheet" href="css/journey.css?v=20261205y">
+  <link rel="stylesheet" href="../v3-three-router/css/style.css?v=20261206a">
+  <link rel="stylesheet" href="css/journey.css?v=20261206a">
 </head>
 <body>
   <header class="lab-nav">
@@ -67,10 +67,15 @@
         <div class="tabs" role="tablist" id="tabs">
           <button class="tab" role="tab" id="tab-cap" aria-selected="true" aria-controls="t-cap">Capture<span class="role">R2 · Tw0/0/0</span><span class="unread"></span></button>
           <button class="tab" role="tab" id="tab-ev" aria-selected="false" aria-controls="t-ev">Event list<span class="role">every hop</span></button>
+          <button class="tab" role="tab" id="tab-con" aria-selected="false" aria-controls="t-con">Console<span class="role">R1 · R3</span><span class="unread"></span></button>
           <span class="term-tools" id="tools-cap">
             <button type="button" class="term-tool tgl guide-tgl" id="guide" aria-pressed="true" title="Guide: highlight the important fields of each frame and explain them">Guide</button>
             <button type="button" class="term-tool tgl" id="keys" aria-pressed="false" title="Decrypt with the published lab keys">Decryption keys</button>
             <button type="button" class="term-tool tgl" id="follow" aria-pressed="true" title="Select the packet that is moving">Follow the packet</button>
+          </span>
+          <span class="term-tools" id="tools-con" hidden>
+            <span class="con-note" title="R1 and R3 follow the replay: show and debug reflect the frames played so far; ping and clear move the replay. Configuration is read-only.">Read-only · driven by the capture</span>
+            <button type="button" class="term-tool" id="con-clear" title="Clear both consoles">Clear</button>
           </span>
           <span class="term-tools" id="tools-ev" hidden>
             <button type="button" class="term-tool tgl" aria-pressed="true" data-g="ARP"><i class="kd" style="--k:var(--arp)"></i>ARP</button>
@@ -99,6 +104,7 @@
           <div class="term pane" id="t-ev" role="tabpanel" aria-labelledby="tab-ev">
             <table class="ev"><thead><tr><th>#</th><th title="Time the frame was recorded on R2 Tw0/0/0. Every hop of a packet shows its frame time.">Frame time (s)</th><th>Last</th><th>At</th><th>Type</th><th>Info</th></tr></thead><tbody id="evBody"></tbody></table>
           </div>
+          <div class="term pane con-grid" id="t-con" role="tabpanel" aria-labelledby="tab-con"></div>
         </div>
       </div>
     </section>
@@ -114,10 +120,11 @@
     </div>
   </div>
 
-  <script src="js/captures.js?v=20261205y"></script>
-  <script src="js/journey-steps.js?v=20261205y"></script>
-  <script src="js/guide.js?v=20261205y"></script>
-  <script src="js/journey.js?v=20261205y"></script>
+  <script src="js/captures.js?v=20261206a"></script>
+  <script src="js/journey-steps.js?v=20261206a"></script>
+  <script src="js/guide.js?v=20261206a"></script>
+  <script src="js/journey.js?v=20261206a"></script>
+  <script src="js/console.js?v=20261206a"></script>
   <script>
     (function () {   // light by default; dark only when chosen
       const b = document.getElementById('theme-btn'), r = document.documentElement;

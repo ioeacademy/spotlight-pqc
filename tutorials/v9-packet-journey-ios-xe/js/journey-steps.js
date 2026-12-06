@@ -46,6 +46,7 @@
       <ul>
         <li><b>Step</b> (<kbd>→</kbd>) moves one packet one hop; <b>Play</b> (<kbd>Space</kbd>) keeps going. Both are in the bar at the bottom.</li>
         <li>Frames appear in the <b>Capture</b> tab on the right as they cross the capture point. Click a frame, a field or a byte to inspect it.</li>
+        <li>The <b>Console</b> tab opens the consoles of R1 and R3, driven by the capture. <code>show</code> commands reflect the frames played so far, <code>debug crypto ikev2</code> prints each message as it crosses a router, and <code>ping 10.3.0.1 source Loopback1</code> or <code>clear crypto session</code> move the replay. Configuration is read-only: build your own in the Quick labs.</li>
         <li>Each step below covers one phase of the exchange and completes when its packets have crossed. <b>▶ Play this phase</b> replays just that part.</li>
       </ul>
       <details class="why"><summary>Validation checklist for real C8000 routers</summary>
